@@ -391,6 +391,7 @@ class MemoryEstimator:
                     )
 
         kv_cache_bytes_per_layer = 0.0
+        kv_cache_bytes_by_layer = [0.0] * int(getattr(tc, "num_layers", 1))
         if gemm_shapes is None:
             gemm_shapes_moe = llm_util.process_gemm_shapes(
                 tc,
@@ -629,6 +630,7 @@ class MemoryEstimator:
             # rather than deriving from the attention score GEMM (which uses Q heads).
             kv_tokens = int(kv_cache_tokens)
             if getattr(tc, "attention_type", "mha") == "mla":
+                raise Exception(">>> mla not implemented")
                 per_token_bytes = llm_util.mla_kv_cache_token_bytes(
                     batch_size=batch_size,
                     kv_lora_rank=getattr(tc, "kv_lora_rank", 0),
@@ -653,6 +655,21 @@ class MemoryEstimator:
                     * float(precision.kv_cache)
                     * 2.0
                 )
+                # Calc memory for sliding-window attention layers
+                kv_cache_bytes_global = kv_cache_bytes_per_layer
+                kv_cache_bytes_window = min(kv_cache_bytes_global, kv_cache_bytes_per_layer * getattr(tc, "window_size", None) / float(kv_tokens))
+                num_layers = int(getattr(tc, "num_layers", 1))
+                local_global_interval = int(getattr(tc, "local_global_interval", 1))
+                kv_cache_bytes_by_layer = [kv_cache_bytes_window] * num_layers
+                # Should start with local layer
+                for i in range(0, num_layers):
+                    if (i+1) % local_global_interval == 0:
+                        kv_cache_bytes_by_layer[i] = kv_cache_bytes_global
+                if getattr(tc, "last_layer_global", True):
+                    kv_cache_bytes_by_layer[-1] = kv_cache_bytes_global
+
+                print(">> debug kv memory per layer:", kv_cache_bytes_by_layer)
+
 
         param_gather_bytes = 0.0
         if mode == "training" and zero3_ephemeral_peak_bytes and dp > 1 and zero_stage >= 3:
@@ -691,6 +708,7 @@ class MemoryEstimator:
             "transient_bytes_by_kind_moe": transient_bytes_by_kind_moe,
             "extra_static_bytes_per_device": extra_static_bytes_per_device,
             "kv_cache_bytes_per_layer": kv_cache_bytes_per_layer,
+            # "kv_cache_bytes_by_layer": kv_cache_bytes_by_layer, # to enable sliding window
             "zero3_ephemeral_peak_bytes": zero3_ephemeral_peak_bytes,
             "param_gather_bytes": param_gather_bytes,
         }

@@ -176,6 +176,10 @@ class model_LLM:
         # Course helper H1: the model YAML's project_param block ({} if absent).
         self.project_param = dict(getattr(exp_config, "project_param", None) or {})
 
+        self.window_size = getattr(exp_config.model_config.attention.window, "window_size", self.seq_len) # default global
+        self.local_global_interval = getattr(exp_config.model_config.attention.window, "local_global_interval", 1) # default all layers global
+        self.last_layer_global = getattr(exp_config.model_config.attention.window, "last_layer_global", True)
+
 class NetworkModel:
     def __init__(self, hw_config, precision, kernel_overhead, roofline_cb, astra_policy: Optional[str] = None):
         self.hw_config = hw_config
@@ -528,6 +532,11 @@ class TimeCalculation:
             self.moe_layer_mask = list(getattr(self.model, "moe_layer_mask", []))
             self.use_moe = bool(getattr(self.model, "use_moe", False))
             self.num_moe_layers = sum(self.moe_layer_mask)
+
+            self.window_size = getattr(self.model, "window_size", self.seq_len)
+            self.local_global_interval = getattr(self.model, "local_global_interval", 1)
+            self.last_layer_global = getattr(self.model, "last_layer_global", True)
+
 
 
     def _derive_num_workers(self, hw_config) -> int:

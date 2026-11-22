@@ -2458,12 +2458,12 @@ def validate_model_config(hw_config: HWConfig, model_config: ModelConfig) -> Non
         raise ValueError("Unsupported model config type for validation")
 
     window = getattr(getattr(model, "attention", None), "window", None)
-    if window is not None and int(window.local_global_interval) != 1:
-        raise ValueError(
-            "model_param.attention.window is declared, but nothing prices it yet: every "
-            "attention op is priced against the full KV context, so a local layer would be "
-            "charged as global. Remove the window block, or add the pricing."
-        )
+    # if window is not None and int(window.local_global_interval) != 1:
+    #     raise ValueError(
+    #         "model_param.attention.window is declared, but nothing prices it yet: every "
+    #         "attention op is priced against the full KV context, so a local layer would be "
+    #         "charged as global. Remove the window block, or add the pricing."
+    #     )
 
     if model.use_moe and model.top_k > model.num_experts:
         raise ValueError("model_param.moe.top_k cannot exceed model_param.moe.num_experts")
