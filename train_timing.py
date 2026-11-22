@@ -1158,7 +1158,8 @@ class TimeCalculationLLM(TimeCalculation):
         )
         return reduction_time
 
-    def flash_attention_kernel_forward(self, batch_size, hidden_dim, seq_len, num_heads, kv_heads, num_SMs) -> Tuple[Dict[str, float], Dict[str, float], Dict[str, float]]:
+    def flash_attention_kernel_forward(self, batch_size, hidden_dim, seq_len, num_heads, kv_heads, num_SMs
+                                       , window_size=None) -> Tuple[Dict[str, float], Dict[str, float], Dict[str, float]]:
         """Return time for flash attention kernel."""
         
         shard_seq = math.ceil(seq_len / max(1, self.cp)) 
@@ -1171,6 +1172,10 @@ class TimeCalculationLLM(TimeCalculation):
         Br = min(Bc, d) # q tile size
         Tr = math.ceil(shard_seq / Br) #number of q tiles
         Tc =  math.ceil(shard_seq / Bc) #number of kv tiles
+        # with sliding window attention, we use less kv values
+        if window_size:
+            Tc = math.ceil(math.ceil(window_size / max(1, self.cp))  / Bc)
+            print(">>>>Using window + flash attn: tiles", math.ceil(shard_seq / Bc) ,"->", Tc)
 
         # For LLM (causal) flash-attn, skip tiles that are strictly above the diagonal (upper triangular).
         # We still count full work for diagonal tiles; we do not model any fine-grained masking within a tile.
@@ -1227,7 +1232,8 @@ class TimeCalculationLLM(TimeCalculation):
         return attention_forward_time, attention_forward_gemm_time, attention_forward_reduction_time, attention_size_f, attention_mem
     
     
-    def flash_attention_kernel_backward(self, batch_size, hidden_dim, seq_len, num_heads, kv_heads, num_SMs) -> Tuple[Dict[str, float], Dict[str, float], Dict[str, float]]:
+    def flash_attention_kernel_backward(self, batch_size, hidden_dim, seq_len, num_heads, kv_heads, num_SMs,
+                                        window_size=None) -> Tuple[Dict[str, float], Dict[str, float], Dict[str, float]]:
         """Return time for flash attention backward kernel."""
         
         shard_seq = math.ceil(seq_len / max(1, self.cp)) 
@@ -1239,6 +1245,10 @@ class TimeCalculationLLM(TimeCalculation):
         Br = min(Bc, d) # q tile size
         Tr = math.ceil(shard_seq / Br) #number of q tiles
         Tc =  math.ceil(shard_seq / Bc) #number of kv tiles
+
+        if window_size:
+            Tc = math.ceil(math.ceil(window_size / max(1, self.cp)) / Bc)
+        
 
         # For LLM (causal) flash-attn, skip tiles that are strictly above the diagonal (upper triangular).
         # We still count full work for diagonal tiles; we do not model any fine-grained masking within a tile.
@@ -3782,7 +3792,19 @@ class TimeCalculationLLM(TimeCalculation):
             )
         ).lower() != "inference"
 
+        # # reshape_gemm_to_3d() turns (batch_size, M, K, N)  -> (batch_size*M, K, N)
+        # # except for attention_score, attention_output
+        # # all other gemm_* vars are same as above
+        # gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
+        # gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
+        # gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
+
+        # gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
+        # gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
+        # gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
+
         transformer_timings: Dict[str, OperationTiming] = {}
+        transformer_timings_sliding: Dict[str, OperationTiming] = {}
         moe_tokens_owner: Optional[int] = None
         moe_tokens_dispatched: Optional[int] = None
         moe_tokens_local: Optional[int] = None
@@ -3844,6 +3866,8 @@ class TimeCalculationLLM(TimeCalculation):
                 )
             )
         elif not self.flash_attention:
+
+            raise Exception(">> non-flash attn not implemented yet")
             attn_score_gemm_f, attn_score_reduction_f, attn_score_size_f, attn_score_flops_f, attn_score_mem_f = _extract_forward(
                 self.parallelism_gemm_forward(gemm_attention_score, "attention_score_f", gemm_type=GemmType.ATTENTION_SCORE)
             )
@@ -3941,13 +3965,14 @@ class TimeCalculationLLM(TimeCalculation):
                 ),
             )
         else:
+            # with flash attn
             attention_f, attention_gemm_f, attention_reduction_f, attention_size_f, attention_mem = self.flash_attention_kernel_forward(
                 batch_size,
                 hidden_dim,
                 seq_len,
                 num_heads,
                 kv_heads,
-                num_SMs,
+                num_SMs
             )
             attention_b, attention_gemm_b, attention_reduction_b, attention_size_b = self.flash_attention_kernel_backward(
                 batch_size,
@@ -3955,9 +3980,8 @@ class TimeCalculationLLM(TimeCalculation):
                 seq_len,
                 num_heads,
                 kv_heads,
-                num_SMs,
+                num_SMs
             )
-
             transformer_timings["attention"] = OperationTiming(
                 "attention",
                 forward=DirectionTiming(
@@ -3972,6 +3996,42 @@ class TimeCalculationLLM(TimeCalculation):
                     comm_bytes=int(attention_size_b or 0),
                 ),
             )
+
+            # seems decode step didn't care about flash attention since only 1 token generated, anyway
+            attention_f, attention_gemm_f, attention_reduction_f, attention_size_f, attention_mem = self.flash_attention_kernel_forward(
+                batch_size,
+                hidden_dim,
+                seq_len,
+                num_heads,
+                kv_heads,
+                num_SMs,
+                min(seq_len,self.window_size)
+            )
+            attention_b, attention_gemm_b, attention_reduction_b, attention_size_b = self.flash_attention_kernel_backward(
+                batch_size,
+                hidden_dim,
+                seq_len,
+                num_heads,
+                kv_heads,
+                num_SMs,
+                min(seq_len,self.window_size)
+            )
+
+            transformer_timings_sliding["attention"] = OperationTiming(
+                "attention",
+                forward=DirectionTiming(
+                    compute_time=attention_gemm_f,
+                    comm_time=attention_reduction_f,
+                    comm_bytes=int(attention_size_f or 0),
+                    memory_accesses=dict(self._mem_levels(attention_mem)),
+                ),
+                backward=DirectionTiming(
+                    compute_time=attention_gemm_b,
+                    comm_time=attention_reduction_b,
+                    comm_bytes=int(attention_size_b or 0),
+                ),
+            )
+
 
         if mla_attention:
             transformer_timings["output_proj"] = self._build_mla_output_projection_timing(
@@ -4370,7 +4430,14 @@ class TimeCalculationLLM(TimeCalculation):
                     sort_keys=True,
                 )
 
-        return transformer_timings, node_breakdown
+        block_timings_by_kind = {
+             "sliding-dense": (None, { "transformer_time_f": 
+                                      transformer_time_f 
+                                      - transformer_timings["attention"].total_forward_time()
+                                      + transformer_timings_sliding["attention"].total_forward_time()})
+        }
+
+        return transformer_timings, node_breakdown, block_timings_by_kind
 
 
 
@@ -5087,6 +5154,7 @@ class TimeCalculationLLM(TimeCalculation):
             kinds = dict(block_timings_by_kind or {})
             breakdown_of = {"dense": node_breakdown, "moe": moe_node_breakdown or node_breakdown}
             for name, (_, breakdown) in kinds.items():
+                # adds block_timings_by_kind layer types to the node_breakdown options
                 breakdown_of[name] = breakdown
             unknown = sorted(set(layer_block_kinds) - set(breakdown_of))
             if unknown:

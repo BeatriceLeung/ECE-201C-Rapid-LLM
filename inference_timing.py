@@ -127,6 +127,19 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         gemm_output_proj = gemm_shapes["output_proj"]
         gemm_ffn1 = gemm_shapes["ffn1"]
         gemm_ffn2 = gemm_shapes["ffn2"]
+
+        # reshape_gemm_to_3d() turns (batch_size, M, K, N)  -> (batch_size*M, K, N)
+        # except for attention_score, attention_output
+        # all other gemm_* vars are same as above
+        gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
+        gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
+        gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
+
+        gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
+        gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
+        gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
+
+
         # FlashAttention is not used during single-token (incremental) decoding.
         run_type = str(
             getattr(
@@ -218,10 +231,19 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             attention_score_time, attention_score_reduction, attention_score_size, attention_score_flops, attention_score_mem = self.parallelism_gemm_forward(
                 gemm_attention_score, "decode_attention_score_f", gemm_type=GemmType.ATTENTION_SCORE, decode=True
             )
+            attention_score_time_sliding, attention_score_reduction_sliding, attention_score_size_sliding, attention_score_flops_sliding, attention_score_mem_sliding = self.parallelism_gemm_forward(
+                            gemm_attention_score_sliding, "decode_attention_score_f", gemm_type=GemmType.ATTENTION_SCORE, decode=True
+                        )
+            
             attention_output_time, attention_output_reduction, attention_output_size, attention_output_flops, attention_output_mem = self.parallelism_gemm_forward(
                 gemm_attention_output, "decode_attention_output_f", gemm_type=GemmType.ATTENTION_OUTPUT, decode=True
             )
+            attention_output_time_sliding, attention_output_reduction_sliding, attention_output_size_sliding, attention_output_flops_sliding, attention_output_mem_sliding = self.parallelism_gemm_forward(
+                gemm_attention_output_sliding, "decode_attention_output_f", gemm_type=GemmType.ATTENTION_OUTPUT, decode=True
+            )
+
             attention_scale_softmax_f = self.get_scale_softmax_f(gemm_attention_score)
+            attention_scale_softmax_f_sliding = self.get_scale_softmax_f(gemm_attention_score_sliding)
 
             attention_reduction = attention_score_reduction + attention_output_reduction
             attention_comm_bytes = attention_score_size + attention_output_size
@@ -229,6 +251,13 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             attention_forward_time = attention_forward_compute + attention_reduction
             attention_flops = (attention_score_flops or 0.0) + (attention_output_flops or 0.0)
             attention_mem = self._combine_mem(attention_score_mem, attention_output_mem)
+
+            attention_reduction_sliding = attention_score_reduction_sliding + attention_output_reduction_sliding
+            attention_comm_bytes_sliding = attention_score_size_sliding + attention_output_size_sliding
+            attention_forward_compute_sliding = attention_score_time_sliding + attention_scale_softmax_f_sliding + attention_output_time_sliding
+            attention_forward_time = attention_forward_compute_sliding + attention_reduction_sliding
+            attention_flops_sliding = (attention_score_flops_sliding or 0.0) + (attention_output_flops_sliding or 0.0)
+            attention_mem_sliding = self._combine_mem(attention_score_mem_sliding, attention_output_mem_sliding)
 
             transformer_timings["attention"] = OperationTiming(
                 "attention",
@@ -554,8 +583,12 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             "embedding_f": 0.0,
             "embedding_b": 0.0,
         }
+        attention_forward_sliding = attention_score_time_sliding + attention_scale_softmax_f_sliding + attention_output_time_sliding + attention_reduction_sliding
+        block_timings_by_kind = {
+             "sliding-dense": (None, { "transformer_time_f": transformer_forward - attention_forward + attention_forward_sliding})
+        }
 
-        return transformer_timings, node_breakdown
+        return transformer_timings, node_breakdown, block_timings_by_kind
 
 
     def prepare_decode_graphs(
@@ -566,6 +599,14 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         gemm_shapes: Optional[Dict[str, Tuple[int, ...]]] = None,
         query_tokens: int = 1,
     ):
+        layer_block_kinds = ["dense"] * self.num_layers
+        # Should start with local layer
+        for i in range(0, self.num_layers):
+            if (i+1) % self.local_global_interval == 0:
+                layer_block_kinds[i] = "sliding-dense"
+        if self.last_layer_global:
+            layer_block_kinds[-1] = "dense"
+
         moe_layers_active = bool(self.use_moe and any(getattr(self, "moe_layer_mask", []) or []))
         moe_intermediate = self.moe_intermediate_size
         decode_gemm_shapes_moe = gemm_shapes
@@ -618,7 +659,7 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
                 query_tokens=query_tokens,
             )
 
-        transformer_timings, node_breakdown = self._build_decode_transformer_results(
+        transformer_timings, node_breakdown, block_timings_by_kind = self._build_decode_transformer_results(
             batch_size=batch_size,
             total_seq_len=total_seq_len,
             use_moe_layer=False,
@@ -667,8 +708,8 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             include_pipeline_backward=False,
             include_transformer_backward=False,
             gemm_shapes=decode_gemm_shapes_moe if self.use_moe else decode_gemm_shapes_dense,
-            block_timings_by_kind=None,  # helper H4: extra layer kinds (Project 2)
-            layer_block_kinds=(),
+            block_timings_by_kind=block_timings_by_kind,  # helper H4: extra layer kinds (Project 2)
+            layer_block_kinds=layer_block_kinds,
         ), energy
     
     def calc_energy(self, transformer_timings: Dict[str, OperationTiming], cross_layer_comm) -> float:
@@ -742,6 +783,14 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         prefill_peak_gb = 0.0
         mem_estimator = MemoryEstimator(self)
 
+        layer_block_kinds = ["dense"] * self.num_layers
+        # Should start with local layer
+        for i in range(0, self.num_layers):
+            if (i+1) % self.local_global_interval == 0:
+                layer_block_kinds[i] = "sliding-dense"
+        if self.last_layer_global:
+            layer_block_kinds[-1] = "dense"
+
         if prefill_len <= 0:
             print("Skipping prefill")
             self.pipeline_graph = None
@@ -757,7 +806,7 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             self.transformer_analytical_time_backward = None
         else:
             num_SMs = self.hw_config.tech_config.core.num_bundles
-            transformer_timings, node_breakdown = self.compute_all_gemm_and_node_times(
+            transformer_timings, node_breakdown, block_timings_by_kind = self.compute_all_gemm_and_node_times(
                 batch_size,
                 vocab_size,
                 hidden_dim,
@@ -828,8 +877,8 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
                 vocab_size=vocab_size,
                 include_pipeline_backward=False,
                 include_transformer_backward=False,
-                block_timings_by_kind=None,  # helper H4: extra layer kinds (Project 2)
-                layer_block_kinds=(),
+                block_timings_by_kind=block_timings_by_kind,  # helper H4: extra layer kinds (Project 2)
+                layer_block_kinds=layer_block_kinds,
             )
 
             self.pipeline_graph = pipeline_graph
@@ -898,6 +947,7 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
                 model_type=self.model_type,
                 query_tokens=1,  # H2: tokens per decode call for the decode memory peak
             )
+
             (
                 decode_pipeline_graph,
                 decode_pipeline_root,
