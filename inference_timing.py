@@ -599,11 +599,11 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         gemm_shapes: Optional[Dict[str, Tuple[int, ...]]] = None,
         query_tokens: int = 1,
     ):
-        layer_block_kinds = ["dense"] * self.num_layers
+        layer_block_kinds = ["sliding-dense"] * self.num_layers
         # Should start with local layer
         for i in range(0, self.num_layers):
             if (i+1) % self.local_global_interval == 0:
-                layer_block_kinds[i] = "sliding-dense"
+                layer_block_kinds[i] = "dense"
         if self.last_layer_global:
             layer_block_kinds[-1] = "dense"
 
@@ -783,11 +783,11 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         prefill_peak_gb = 0.0
         mem_estimator = MemoryEstimator(self)
 
-        layer_block_kinds = ["dense"] * self.num_layers
+        layer_block_kinds = ["sliding-dense"] * self.num_layers
         # Should start with local layer
         for i in range(0, self.num_layers):
             if (i+1) % self.local_global_interval == 0:
-                layer_block_kinds[i] = "sliding-dense"
+                layer_block_kinds[i] = "dense"
         if self.last_layer_global:
             layer_block_kinds[-1] = "dense"
 
