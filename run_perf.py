@@ -71,11 +71,12 @@ def _report_total_wall_time() -> None:
 atexit.register(flush_log_queue)
 atexit.register(_report_total_wall_time)
 
-def parse_arguments():
+def parse_arguments(raw_args):
     parser = argparse.ArgumentParser(description="Run performance analysis for GEMM (sanity) or LLM models.")
     parser.add_argument("--hardware_config", required=True, help="Path to the hardware configuration file.")
     parser.add_argument("--model_config", required=True, help="Path to the model configuration file.")
-    return parser.parse_args()
+    print(raw_args)
+    return parser.parse_args(raw_args)
 
 def get_mode_from_config(model_config_path):
     """Read the mode from the model configuration file."""
@@ -330,14 +331,19 @@ def _run_llm_inference(exp_hw_config, exp_model_config, exp_dir, mode):
         handle.write("\n".join(topology_lines))
         handle.write("\n")
 
+        with open("configs/model-config/course_project/ablation-model-configs/tmp.yaml", 
+                    "a", encoding="utf-8") as info_file:
+            info_file.write (f"\nprefill_time: {inference_timing['prefill_time']:.3f}\ndecode_time: {inference_timing['decode_time']:.3f}")
+
     extend_log(topology_lines, category="network")
     log_message("LLM inference results written to {}".format(output_path), category="results")
     warning_message = tc_inf.memory_capacity_warning()
     if warning_message:
         log_message(warning_message)
 
-if __name__ == "__main__":
-    args = parse_arguments()
+
+def main(raw_args=None):
+    args = parse_arguments(raw_args)
     # Load configurations
     config_hardware_path = args.hardware_config
     config_model_path = args.model_config
@@ -371,3 +377,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     flush_log_queue()
+
+# https://stackoverflow.com/questions/44734858/python-calling-a-module-that-uses-argparser
+if __name__ == "__main__":
+    main()

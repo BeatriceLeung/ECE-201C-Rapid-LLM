@@ -708,7 +708,7 @@ class MemoryEstimator:
             "transient_bytes_by_kind_moe": transient_bytes_by_kind_moe,
             "extra_static_bytes_per_device": extra_static_bytes_per_device,
             "kv_cache_bytes_per_layer": kv_cache_bytes_per_layer,
-            # "kv_cache_bytes_by_layer": kv_cache_bytes_by_layer, # to enable sliding window
+            "kv_cache_bytes_by_layer": kv_cache_bytes_by_layer, # to enable sliding window
             "zero3_ephemeral_peak_bytes": zero3_ephemeral_peak_bytes,
             "param_gather_bytes": param_gather_bytes,
         }

@@ -1030,9 +1030,15 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
                 )
             else:
                 info_lines.append(f"Remaining memory headroom: {mem_delta:.2f} GiB")
+
             info_path = os.path.join(memory_dir, "memory_capacity_comparison.txt")
             with open(info_path, "w", encoding="utf-8") as info_file:
                 info_file.write("\n".join(info_lines) + "\n")
+
+            with open("configs/model-config/course_project/ablation-model-configs/tmp.yaml", 
+                      "a", encoding="utf-8") as info_file:
+                info_file.write (f"\nprefill_peak: {prefill_peak_gb:.2f}\ndecode_peak: {decode_peak_gb:.2f}")
+                
         else:
             self.memory_capacity_per_device_gb = None
             self.memory_headroom_gb = None
@@ -1174,6 +1180,13 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             f"[decode] energy: {convert_prefix(decode_energy)}J, energy/tok: {convert_prefix(decode_energy_tok)}J",
             f"[total] energy: {convert_prefix(total_energy)}J, energy/tok: {convert_prefix(total_energy_tok)}J",
         )
+
+
+        with open("configs/model-config/course_project/ablation-model-configs/tmp.yaml", 
+                    "a", encoding="utf-8") as info_file:
+            info_file.write (f"\ndecode_kv: {int(decode_store_bytes)}" +
+                             f"\nprefill_kv: {int(prefill_store_bytes)}" +
+                             f"\ndecode_fetch: {int(decode_fetch_bytes)}")
 
 
         return {
