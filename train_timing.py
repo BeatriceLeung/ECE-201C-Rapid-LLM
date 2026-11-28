@@ -3795,13 +3795,13 @@ class TimeCalculationLLM(TimeCalculation):
         # # reshape_gemm_to_3d() turns (batch_size, M, K, N)  -> (batch_size*M, K, N)
         # # except for attention_score, attention_output
         # # all other gemm_* vars are same as above
-        # gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
-        # gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
-        # gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
+        gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
+        gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
+        gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
 
-        # gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
-        # gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
-        # gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
+        gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
+        gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
+        gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
 
         transformer_timings: Dict[str, OperationTiming] = {}
         transformer_timings_sliding: Dict[str, OperationTiming] = {}
@@ -3866,14 +3866,15 @@ class TimeCalculationLLM(TimeCalculation):
                 )
             )
         elif not self.flash_attention:
-
-            raise Exception(">> non-flash attn not implemented yet")
+            print(">> Not using flash attention on prefill")
+            # raise Exception(">> non-flash attn not implemented yet")
             attn_score_gemm_f, attn_score_reduction_f, attn_score_size_f, attn_score_flops_f, attn_score_mem_f = _extract_forward(
                 self.parallelism_gemm_forward(gemm_attention_score, "attention_score_f", gemm_type=GemmType.ATTENTION_SCORE)
             )
             attn_score_gemm_b, attn_score_reduction_b, attn_score_size_b = self.parallelism_gemm_backward(
                 gemm_attention_score, "attention_score_b", gemm_type=GemmType.ATTENTION_SCORE
             )
+
             attn_score_forward = DirectionTiming(
                 compute_time=attn_score_gemm_f,
                 comm_time=attn_score_reduction_f,
@@ -3962,6 +3963,68 @@ class TimeCalculationLLM(TimeCalculation):
                     compute_time=attention_backward_compute,
                     comm_time=attention_backward_comm,
                     comm_bytes=int(attention_comm_bytes_b or 0),
+                ),
+            )
+            # for sliding
+
+            attn_score_gemm_f_sliding, attn_score_reduction_f_sliding, attn_score_size_f_sliding, attn_score_flops_f_sliding, attn_score_mem_f_sliding = _extract_forward(
+                self.parallelism_gemm_forward(gemm_attention_score_sliding, "attention_score_f", gemm_type=GemmType.ATTENTION_SCORE)
+            )
+            attn_score_forward_sliding = DirectionTiming(
+                compute_time=attn_score_gemm_f_sliding,
+                comm_time=attn_score_reduction_f_sliding,
+                comm_bytes=int(attn_score_size_f_sliding or 0),
+                flops=attn_score_flops_f_sliding,
+                memory_accesses=dict(self._mem_levels(attn_score_mem_f_sliding)),
+            )
+
+            transformer_timings_sliding["attention_score"] = OperationTiming(
+                "attention_score",
+                forward=attn_score_forward_sliding
+            )
+            
+            attention_scale_softmax_f_sliding = self.get_scale_softmax_f(gemm=gemm_attention_score_sliding)
+            
+            transformer_timings_sliding["attention_scale_softmax"] = OperationTiming(
+                name="attention_scale_softmax",
+                forward=DirectionTiming(
+                    compute_time=attention_scale_softmax_f_sliding,
+                    comm_time=0.0,
+                    comm_bytes=0,
+                ),
+            )
+
+            attn_out_gemm_f_sliding, attn_out_reduction_f_sliding, attn_out_size_f_sliding, attn_out_flops_f_sliding, attn_out_mem_f_sliding = _extract_forward(
+                self.parallelism_gemm_forward(gemm_attention_output_sliding, "attention_output_f", gemm_type=GemmType.ATTENTION_OUTPUT)
+            )
+            attn_out_forward_sliding = DirectionTiming(
+                compute_time=attn_out_gemm_f_sliding,
+                comm_time=attn_out_reduction_f_sliding,
+                comm_bytes=int(attn_out_size_f_sliding or 0),
+                flops=attn_out_flops_f_sliding,
+                memory_accesses=dict(self._mem_levels(attn_out_mem_f_sliding)),
+            )
+            transformer_timings_sliding["attention_output"] = OperationTiming(
+                "attention_output",
+                forward=attn_out_forward_sliding,
+            )
+
+            attention_forward_compute_sliding = (
+                attn_score_forward_sliding.compute_time
+                + transformer_timings_sliding["attention_scale_softmax"].forward.compute_time
+                + attn_out_forward_sliding.compute_time
+            )
+            attention_forward_comm_sliding = attn_score_forward_sliding.comm_time + attn_out_forward_sliding.comm_time
+            attention_comm_bytes_f_sliding = attn_score_size_f_sliding + attn_out_size_f_sliding
+            attention_mem_sliding = self._combine_mem(attn_score_mem_f_sliding, attn_out_mem_f_sliding)
+            transformer_timings_sliding["attention"] = OperationTiming(
+                "attention",
+                forward=DirectionTiming(
+                    compute_time=attention_forward_compute_sliding,
+                    comm_time=attention_forward_comm_sliding,
+                    comm_bytes=int(attention_comm_bytes_f_sliding or 0),
+                    memory_accesses=dict(self._mem_levels(attention_mem_sliding)),
+                    flops=(attn_score_flops_f_sliding + attn_out_flops_f_sliding),
                 ),
             )
         else:
