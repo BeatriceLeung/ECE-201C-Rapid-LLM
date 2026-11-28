@@ -3795,13 +3795,18 @@ class TimeCalculationLLM(TimeCalculation):
         # # reshape_gemm_to_3d() turns (batch_size, M, K, N)  -> (batch_size*M, K, N)
         # # except for attention_score, attention_output
         # # all other gemm_* vars are same as above
-        gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
-        gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
-        gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
+        if self.window_size!=None:
+            gemm_attention_score_sliding = list(gemm_shapes["attention_score"])
+            gemm_attention_score_sliding[3] = min(gemm_attention_score_sliding[3], self.window_size)
+            gemm_attention_score_sliding = tuple(gemm_attention_score_sliding)
 
-        gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
-        gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
-        gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
+            gemm_attention_output_sliding = list(gemm_shapes["attention_output"])
+            gemm_attention_output_sliding[2] = min(gemm_attention_output_sliding[2], self.window_size)
+            gemm_attention_output_sliding = tuple(gemm_attention_output_sliding)
+        else :
+            gemm_attention_score_sliding = gemm_attention_score
+            gemm_attention_output_sliding = gemm_attention_output
+
 
         transformer_timings: Dict[str, OperationTiming] = {}
         transformer_timings_sliding: Dict[str, OperationTiming] = {}
@@ -4068,7 +4073,7 @@ class TimeCalculationLLM(TimeCalculation):
                 num_heads,
                 kv_heads,
                 num_SMs,
-                min(seq_len,self.window_size)
+                min(seq_len,self.window_size or seq_len)
             )
             attention_b, attention_gemm_b, attention_reduction_b, attention_size_b = self.flash_attention_kernel_backward(
                 batch_size,
@@ -4077,7 +4082,7 @@ class TimeCalculationLLM(TimeCalculation):
                 num_heads,
                 kv_heads,
                 num_SMs,
-                min(seq_len,self.window_size)
+                min(seq_len,self.window_size or seq_len)
             )
 
             transformer_timings_sliding["attention"] = OperationTiming(

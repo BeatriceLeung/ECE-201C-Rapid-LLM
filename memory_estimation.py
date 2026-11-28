@@ -593,6 +593,7 @@ class MemoryEstimator:
                 for kind, bytes_val in base_outputs.items():
                     transient_bytes_by_kind[kind] = float(bytes_val or 0.0)
                 if attn_score_bytes:
+                    print(">>>>non flash adds ", attn_score_bytes)
                     transient_bytes_by_kind[MemKind.ATTENTION] += float(attn_score_bytes)
                 transient_bytes_by_kind[MemKind.MLP] += float(ffn1_bytes)
 
@@ -657,7 +658,8 @@ class MemoryEstimator:
                 )
                 # Calc memory for sliding-window attention layers
                 kv_cache_bytes_global = kv_cache_bytes_per_layer
-                kv_cache_bytes_window = min(kv_cache_bytes_global, kv_cache_bytes_per_layer * getattr(tc, "window_size", None) / float(kv_tokens))
+                window_size = getattr(tc, "window_size", kv_tokens) or kv_tokens
+                kv_cache_bytes_window = min(kv_cache_bytes_global, kv_cache_bytes_per_layer * window_size / float(kv_tokens))
                 num_layers = int(getattr(tc, "num_layers", 1))
                 local_global_interval = int(getattr(tc, "local_global_interval", 1))
                 kv_cache_bytes_by_layer = [kv_cache_bytes_window] * num_layers

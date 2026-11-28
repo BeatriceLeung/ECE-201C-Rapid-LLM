@@ -2141,6 +2141,7 @@ class Graph:
                 GPU_list[int(event.hw_id)] = True
                 persistent_bytes = _persistent_bytes_for_node(event)
                 transient_bytes = _transient_bytes_for_node(event)
+                # print(">>>transient_bytes", transient_bytes)
                 if mode == "training":
                     if event.fwd and persistent_bytes:
                         memory_snapshot.allocate_activation(int(event.hw_id), event, time, persistent_bytes)
