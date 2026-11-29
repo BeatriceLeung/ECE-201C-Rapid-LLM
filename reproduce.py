@@ -7,7 +7,7 @@ import shutil
 
 DEFAULT_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/base.yaml"
 TMP_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/tmp-base.yaml"
-OUTPUT_PATH = "configs/model-config/course_project/ablation-model-configs/output.txt"
+OUTPUT_PATH = "configs/model-config/course_project/ablation-model-configs/"
 TMP_PATH = "configs/model-config/course_project/ablation-model-configs/tmp.yaml"
 # MEMORY_OUTPUT_PATH = "output/LLM/memory-summary/memory_capacity_comparison.txt"
 # TIMING_OUTPUT_PATH = "output/LLM/LLM_inference_results.txt"
@@ -57,20 +57,23 @@ if __name__ == "__main__":
     open(OUTPUT_PATH, "w").close() # clear the file somehow
 
     if args.context_scaling:
+        # ~ 12 minutes
         reset_tmp_config()
         log_str = "\n\n==============================================Context length scaling results\nWith window:"
         # window_sizes = [512, 1024, 2048, 4096]
-        sizes = [2048, 4096, 8192, 16384]
+        prefill = 8192
+        sizes = [2**7, 2**8, 2**9, 2 ** 10, 2 ** 11, 2 ** 12, 2**13, 2**14, 2**15, 2**16]
         plt_data = {}
         print(log_str)
-        color = "red"
-        fig, axs = plt.subplots(2)
-        fig.suptitle("Inference memory vs context length")
+        color = ["red", "orange"]
+        fig, axs = plt.subplots(3, layout="constrained")
+        fig.suptitle("Inference memory vs decode length(context)")
 
         for i in ["window", "global"]:
             for size in sizes:
                 print("testing ", size)
-                write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", size)
+                write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", size + prefill)
+                write_to_config(TMP_CONFIG_PATH, "model_param.decode_len", size)
                 open(TMP_PATH, "w").close()
                 # time.sleep(1)
                 main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
@@ -79,36 +82,41 @@ if __name__ == "__main__":
                 log_str += f"\n{size}\n{stats}"
                 print(stats)
                 plt_data[size] = stats
+                print("<<< Plt_data: ", plt_data, " sizes: ", sizes[:len(plt_data)])
 
-            axs[0].plot(sizes, [plt_data[x]["prefill_peak"] for x in sizes], label=f'Prefill peak-{i}',  marker='o', color=color, linestyle="--")
-            axs[0].plot(sizes,  [plt_data[x]["decode_peak"] for x in sizes], label=f'Decode peak-{i}',  marker='o', color=color, linestyle=":")
+            axs[0].plot(sizes, [plt_data[x]["prefill_peak"] for x in sizes], label=f'Prefill-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[0].plot(sizes,  [plt_data[x]["decode_peak"] for x in sizes], label=f'Decode-{i}',  marker='o', color=color[1], linestyle=":")
 
             # axs[1].plot(sizes, [plt_data[x]["decode_kv"] for x in sizes], label=f'Decode kv-{i})',  marker='o', color=color, linestyle=":")
             # axs[1].plot(sizes,  [plt_data[x]["prefill_kv"] for x in sizes], label=f'Prefill kv-{i}',  marker='o', color=color, linestyle="--")
             # axs[1].plot(sizes,  [plt_data[x]["decode_fetch"] for x in sizes], label=f'Decode fetch-{i}',  marker='o', color=color, linestyle="-")
 
-            axs[1].plot(sizes, [plt_data[x]["prefill_time"] for x in sizes], label=f'Prefill time-{i}',  marker='o', color=color, linestyle="--")
-            axs[1].plot(sizes,  [plt_data[x]["decode_time"] for x in sizes], label=f'Decode time-{i}',  marker='o', color=color, linestyle=":")
-            
+            axs[1].plot(sizes, [plt_data[x]["prefill_time"] for x in sizes], label=f'Prefill-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[1].plot(sizes,  [plt_data[x]["decode_time"] for x in sizes], label=f'Decode-{i}',  marker='o', color=color[1], linestyle=":")
+
+            axs[2].plot(sizes,  [plt_data[x]["decode_fetch"]/ (1024 ** 3) for x in sizes], label=f'Decode-fetch-{i}',  marker='o', color=color[0], linestyle="-")
+            axs[2].plot(sizes,  [(plt_data[x]["decode_kv"]+plt_data[x]["prefill_kv"])/ (1024 ** 3) for x in sizes], label=f'Decode+prefill-store-{i}',  marker='o', color=color[1], linestyle="-")
 
             # reset for global attention
-            color = "blue"
+            color = ["blue", "green"]
             log_str += "\nGlobal:"
             reset_tmp_config()
             write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
 
 
-        plt.xlabel("Sequence length")
+        axs[0].set_xlabel("Sequence length")
         axs[0].set_title("Peak memory")
         axs[0].set_ylabel("Memory (GB)")
         axs[1].set_title("Latency")
         axs[1].set_ylabel("Time (s)")
-        plt.legend(bbox_to_anchor=(1, 0), loc="lower right", bbox_transform=fig.transFigure, ncol=3)
+        axs[2].set_title("KV memory")
+        axs[2].set_ylabel("Memory (GB)")
+        # fig.legend(loc="outside right upper", bbox_transform=fig.transFigure, ncol=1)
 
         plt.savefig("configs/model-config/course_project/ablation-model-configs/plot_context_scaling.png", 
                     dpi=300, bbox_inches="tight")
        
-        with open(OUTPUT_PATH, "a") as handle:
+        with open(f"{OUTPUT_PATH}/context_scale_output.txt", "a") as handle:
             handle.write(log_str)
 
     if args.window_scaling:

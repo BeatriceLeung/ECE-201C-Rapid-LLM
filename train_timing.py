@@ -1428,7 +1428,10 @@ class TimeCalculationLLM(TimeCalculation):
         mem_accesses = []
         gemm_type = self._normalize_gemm_type(gemm_type)
         if gemm_type in (GemmType.ATTENTION_SCORE, GemmType.ATTENTION_OUTPUT):  # attention gemm
-            gemm_time = self.get_gemm_time(m, k, n, name, disable_overhead=True)[0] * batch + self.O
+            # gemm_time = self.get_gemm_time(m, k, n, name, disable_overhead=True)[0] * batch + self.O
+            # Potential bug? mem_access not supplied for attention gemms
+            gemm_time,_,_, mem_accesses = self.get_gemm_time(m, k, n, name, disable_overhead=True)
+            gemm_time = gemm_time * batch + self.O
         else :
             gemm_time,_,_, mem_accesses = self.get_gemm_time(m, k, n, name)
         return gemm_time, 0, 0, total_flops, mem_accesses
@@ -3971,10 +3974,10 @@ class TimeCalculationLLM(TimeCalculation):
                 ),
             )
             # for sliding
-
             attn_score_gemm_f_sliding, attn_score_reduction_f_sliding, attn_score_size_f_sliding, attn_score_flops_f_sliding, attn_score_mem_f_sliding = _extract_forward(
                 self.parallelism_gemm_forward(gemm_attention_score_sliding, "attention_score_f", gemm_type=GemmType.ATTENTION_SCORE)
             )
+            print(">>>>DEBUG", attn_score_mem_f_sliding) # (L0, L1, L2, DRAM)
             attn_score_forward_sliding = DirectionTiming(
                 compute_time=attn_score_gemm_f_sliding,
                 comm_time=attn_score_reduction_f_sliding,
@@ -4021,6 +4024,8 @@ class TimeCalculationLLM(TimeCalculation):
             )
             attention_forward_comm_sliding = attn_score_forward_sliding.comm_time + attn_out_forward_sliding.comm_time
             attention_comm_bytes_f_sliding = attn_score_size_f_sliding + attn_out_size_f_sliding
+            # These mem ouputs are empty in the original code too. Bug causing the peak memory to be linear w/ seq_len?
+            # No, not relevant. No idea what memory_accesses here is used for
             attention_mem_sliding = self._combine_mem(attn_score_mem_f_sliding, attn_out_mem_f_sliding)
             transformer_timings_sliding["attention"] = OperationTiming(
                 "attention",
@@ -4032,6 +4037,7 @@ class TimeCalculationLLM(TimeCalculation):
                     flops=(attn_score_flops_f_sliding + attn_out_flops_f_sliding),
                 ),
             )
+            
         else:
             # with flash attn
             attention_f, attention_gemm_f, attention_reduction_f, attention_size_f, attention_mem = self.flash_attention_kernel_forward(

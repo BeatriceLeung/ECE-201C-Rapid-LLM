@@ -593,7 +593,10 @@ class MemoryEstimator:
                 for kind, bytes_val in base_outputs.items():
                     transient_bytes_by_kind[kind] = float(bytes_val or 0.0)
                 if attn_score_bytes:
-                    print(">>>>non flash adds ", attn_score_bytes)
+                    # with open("configs/model-config/course_project/ablation-model-configs/tmp.yaml",
+                    #             "a", encoding="utf-8") as info_file:
+                    #     info_file.write (f"\nattn_score_bytes_non_flash: {attn_score_bytes:.2f}")
+                    # print(">>>>non flash adds ", attn_score_bytes)
                     transient_bytes_by_kind[MemKind.ATTENTION] += float(attn_score_bytes)
                 transient_bytes_by_kind[MemKind.MLP] += float(ffn1_bytes)
 

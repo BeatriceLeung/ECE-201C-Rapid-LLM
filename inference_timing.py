@@ -587,7 +587,8 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             "embedding_f": 0.0,
             "embedding_b": 0.0,
         }
-        attention_forward_sliding = attention_score_time_sliding + attention_scale_softmax_f_sliding + attention_output_time_sliding + attention_reduction_sliding
+        attention_forward_sliding = (attention_score_time_sliding + attention_scale_softmax_f_sliding + attention_output_time_sliding
+            + attention_reduction_sliding)
         block_timings_by_kind = {
              "sliding-dense": (None, { "transformer_time_f": transformer_forward - attention_forward + attention_forward_sliding})
         }
@@ -1141,11 +1142,21 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
         decode_len = self.model.decode_len
         num_layers = self.num_layers
 
+        # For SWA, still need to write the kv entry per prefill and decode token,
+        # but don't need to fetch the entire previous sequence
         prefill_store_bytes = token_bytes * prefill_len * num_layers
         decode_store_bytes = token_bytes * decode_len * num_layers
         decode_fetch_bytes = token_bytes * num_layers * (
-            decode_len * (prefill_len + self.seq_len) // 2
-        )
+                decode_len * (prefill_len + self.seq_len) // 2
+            )
+        if self.window_size != None:
+            decode_fetch_bytes_sliding = token_bytes * num_layers * (
+                        decode_len * self.window_size
+                    )
+            # approx
+            decode_fetch_bytes = (
+                decode_fetch_bytes * 1.0 / self.local_global_interval
+                + decode_fetch_bytes_sliding * (1.0 - 1.0 / self.local_global_interval))
 
         def _to_gib(byte_val: int) -> str:
             gib_val = byte_val / (1024 ** 3)
