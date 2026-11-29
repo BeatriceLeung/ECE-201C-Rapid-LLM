@@ -54,10 +54,11 @@ def reset_tmp_config():
 
 if __name__ == "__main__":
     args = parse_arguments()
-    open(OUTPUT_PATH, "w").close() # clear the file somehow
+    
 
     if args.context_scaling:
         # ~ 12 minutes
+        open(f"{OUTPUT_PATH}/context_scale_output.txt", "w").close() # clear the file somehow
         reset_tmp_config()
         log_str = "\n\n==============================================Context length scaling results\nWith window:"
         # window_sizes = [512, 1024, 2048, 4096]

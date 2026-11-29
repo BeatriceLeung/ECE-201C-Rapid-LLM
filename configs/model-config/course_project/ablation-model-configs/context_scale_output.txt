@@ -1,0 +1,46 @@
+
+
+==============================================Context length scaling results
+With window:
+128
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 4.533, 'decode_time': 1.49}
+256
+{'prefill_peak': 75.55, 'decode_peak': 11.63, 'decode_kv': 570425344, 'prefill_kv': 18253611008, 'decode_fetch': 1277752770560, 'prefill_time': 4.533, 'decode_time': 2.984}
+512
+{'prefill_peak': 75.55, 'decode_peak': 11.7, 'decode_kv': 1140850688, 'prefill_kv': 18253611008, 'decode_fetch': 2579843689130, 'prefill_time': 4.533, 'decode_time': 5.977}
+1024
+{'prefill_peak': 75.55, 'decode_peak': 11.86, 'decode_kv': 2281701376, 'prefill_kv': 18253611008, 'decode_fetch': 5257039970304, 'prefill_time': 4.533, 'decode_time': 11.996}
+2048
+{'prefill_peak': 75.55, 'decode_peak': 12.17, 'decode_kv': 4563402752, 'prefill_kv': 18253611008, 'decode_fetch': 10903490308778, 'prefill_time': 4.533, 'decode_time': 24.156}
+4096
+{'prefill_peak': 75.55, 'decode_peak': 12.8, 'decode_kv': 9126805504, 'prefill_kv': 18253611008, 'decode_fetch': 23364622090240, 'prefill_time': 4.533, 'decode_time': 48.968}
+8192
+{'prefill_peak': 75.55, 'decode_peak': 14.05, 'decode_kv': 18253611008, 'prefill_kv': 18253611008, 'decode_fetch': 52959810071210, 'prefill_time': 4.533, 'decode_time': 100.565}
+16384
+{'prefill_peak': 75.55, 'decode_peak': 16.55, 'decode_kv': 36507222016, 'prefill_kv': 18253611008, 'decode_fetch': 130841883705344, 'prefill_time': 4.533, 'decode_time': 211.643}
+32768
+{'prefill_peak': 75.55, 'decode_peak': 21.55, 'decode_kv': 73014444032, 'prefill_kv': 18253611008, 'decode_fetch': 361372821662378, 'prefill_time': 4.533, 'decode_time': 465.34}
+65536
+{'prefill_peak': 75.55, 'decode_peak': 31.55, 'decode_kv': 146028888064, 'prefill_kv': 18253611008, 'decode_fetch': 1121501860331520, 'prefill_time': 4.533, 'decode_time': 1098.898}
+Global:
+128
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 5.806, 'decode_time': 2.332}
+256
+{'prefill_peak': 88.24, 'decode_peak': 24.77, 'decode_kv': 570425344, 'prefill_kv': 18253611008, 'decode_fetch': 4745938862080, 'prefill_time': 5.806, 'decode_time': 4.681}
+512
+{'prefill_peak': 88.24, 'decode_peak': 25.3, 'decode_kv': 1140850688, 'prefill_kv': 18253611008, 'decode_fetch': 9637906612224, 'prefill_time': 5.806, 'decode_time': 9.431}
+1024
+{'prefill_peak': 88.24, 'decode_peak': 26.36, 'decode_kv': 2281701376, 'prefill_kv': 18253611008, 'decode_fetch': 19859928776704, 'prefill_time': 5.806, 'decode_time': 19.142}
+2048
+{'prefill_peak': 88.24, 'decode_peak': 28.48, 'decode_kv': 4563402752, 'prefill_kv': 18253611008, 'decode_fetch': 42056319762432, 'prefill_time': 5.806, 'decode_time': 39.4}
+4096
+{'prefill_peak': 88.24, 'decode_peak': 32.73, 'decode_kv': 9126805504, 'prefill_kv': 18253611008, 'decode_fetch': 93458488360960, 'prefill_time': 5.806, 'decode_time': 83.269}
+8192
+{'prefill_peak': 88.24, 'decode_peak': 41.23, 'decode_kv': 18253611008, 'prefill_kv': 18253611008, 'decode_fetch': 224300372066304, 'prefill_time': 5.806, 'decode_time': 184.411}
+16384
+{'prefill_peak': 88.24, 'decode_peak': 58.23, 'decode_kv': 36507222016, 'prefill_kv': 18253611008, 'decode_fetch': 598134325510144, 'prefill_time': 5.806, 'decode_time': 440.314}
+32768
+{'prefill_peak': 88.24, 'decode_peak': 92.23, 'decode_kv': 73014444032, 'prefill_kv': 18253611008, 'decode_fetch': 1794402976530432, 'prefill_time': 5.806, 'decode_time': 1166.597}
+65536
+{'prefill_peak': 88.24, 'decode_peak': 160.23, 'decode_kv': 146028888064, 'prefill_kv': 18253611008, 'decode_fetch': 5981343255101440, 'prefill_time': 5.806, 'decode_time': 3477.074}
+Global:

@@ -1151,7 +1151,7 @@ class TimeCalculationLLMInference(TimeCalculationLLM):
             )
         if self.window_size != None:
             decode_fetch_bytes_sliding = token_bytes * num_layers * (
-                        decode_len * self.window_size
+                        decode_len * min(self.window_size, (prefill_len + self.seq_len) // 2)
                     )
             # approx
             decode_fetch_bytes = (
