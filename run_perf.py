@@ -334,6 +334,7 @@ def _run_llm_inference(exp_hw_config, exp_model_config, exp_dir, mode):
         with open("configs/model-config/course_project/ablation-model-configs/tmp.yaml", 
                     "a", encoding="utf-8") as info_file:
             info_file.write (f"\nprefill_time: {inference_timing['prefill_time']:.3f}\ndecode_time: {inference_timing['decode_time']:.3f}")
+            info_file.write (f"\ntoken_rate: {mid_gen_rate * batch_size * replica_count:.2f}")
 
     extend_log(topology_lines, category="network")
     log_message("LLM inference results written to {}".format(output_path), category="results")

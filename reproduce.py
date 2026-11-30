@@ -14,8 +14,8 @@ TMP_PATH = "configs/model-config/course_project/ablation-model-configs/tmp.yaml"
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="...")
-    parser.add_argument("-window_scaling", action="store_true", help="")
-    parser.add_argument("-interval_scaling", action="store_true", help="")
+    parser.add_argument("-batch_scaling", action="store_true", help="")
+    # parser.add_argument("-interval_scaling", action="store_true", help="")
     parser.add_argument("-context_scaling", action="store_true", help="")
     return parser.parse_args()
 
@@ -120,54 +120,100 @@ if __name__ == "__main__":
         with open(f"{OUTPUT_PATH}/context_scale_output.txt", "a") as handle:
             handle.write(log_str)
 
-    if args.window_scaling:
+
+    if args.batch_scaling:
+        # About ~12 min
+        mem_limit = 80 #GB
+        depth_limit = 10
+        prefill = 8192
+        decode = 256
+        write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", decode + prefill)
+        write_to_config(TMP_CONFIG_PATH, "model_param.decode_len", decode)
+
+        results = {}
+        color = ["red", "orange"]
+        fig, axs = plt.subplots(3, layout="constrained")
+        fig.suptitle("Scaling batch size (fixed sequence length)")
+    
+        open(f"{OUTPUT_PATH}/batch_scale_output.txt", "w").close() # clear the file somehow
         reset_tmp_config()
-        log_str = "\n\n==============================================\nWindow scaling results"
-        # window_sizes = [512, 1024, 2048, 4096]
-        window_sizes = [256, 1024]
-        plt_prefill = []
-        plt_decode = []
+        log_str = f"\n\n==============================================\nBatch size scaling results\nWith window (peak limit: {mem_limit}):"
         print(log_str)
 
-        for size in window_sizes:
-            print("testing ", size)
-            write_to_config(DEFAULT_CONFIG_PATH, "model_param.attention.window.window_size", size)
-            open(TMP_PATH, "w").close()
-            # time.sleep(1)
-            main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
-                  '--model_config', DEFAULT_CONFIG_PATH])
-            memory_res = get_memory()
-            log_str += f"\n{size}\n{memory_res}"
-            print(memory_res)
-            plt_prefill.append(memory_res["decode_fetch"])
-            plt_decode.append(memory_res["decode_kv"])
+        for i in ["window", "global"]:
+            # binary search
+            lower_bound = 4
+            upper_bound = 128
+            plt_data = {}
+            test_batch = (upper_bound + lower_bound) // 2
+            for _ in range(0, depth_limit):
+                print("testing ", test_batch)
+                write_to_config(TMP_CONFIG_PATH, "model_param.global_batch_size", test_batch)
+                open(TMP_PATH, "w").close()
+                # time.sleep(1)
+                main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
+                        '--model_config', TMP_CONFIG_PATH])
+                stats = get_run_stats()
+                stats["overall_peak"] = max(stats["prefill_peak"], stats["decode_peak"] )
+                log_str += f"\n{test_batch}\n{stats}"
+                print(stats)
+                plt_data[test_batch] = stats
 
-        with open(OUTPUT_PATH, "a") as handle:
-                handle.write(log_str)
+                if stats["overall_peak"] < mem_limit:
+                    lower_bound = test_batch + 1
+                elif stats["overall_peak"] > mem_limit:
+                    upper_bound = test_batch - 1
+                else:
+                    lower_bound = upper_bound = test_batch
 
-        plt.plot(window_sizes, plt_prefill, label='Prefill peak', color='blue')
-        plt.plot(window_sizes, plt_decode, label='Decode peak', color='red')
-        plt.title("Peak inference memory vs window size")
-        plt.xlabel("Attention window size")
-        plt.ylabel("Peak memory (GB) (MEEEE update this)")
+                if upper_bound <= lower_bound:
+                    candidate = min(lower_bound, upper_bound)
+                    if candidate not in plt_data:
+                        write_to_config(TMP_CONFIG_PATH, "model_param.global_batch_size", candidate)
+                        open(TMP_PATH, "w").close()
+                        main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
+                                                '--model_config', TMP_CONFIG_PATH])
+                        stats = get_run_stats()
+                        stats["overall_peak"] = max(stats["prefill_peak"], stats["decode_peak"] )
+                        log_str += f"\n{candidate}\n{stats}"
+                        plt_data[candidate] = stats
 
-        plt.savefig("configs/model-config/course_project/ablation-model-configs/plot_window_scaling.png", 
+                    if plt_data[candidate]["overall_peak"] > mem_limit:
+                        candidate -= 1
+                    results[i] = candidate
+                    break
+                else:
+                    test_batch = (upper_bound + lower_bound) // 2
+
+            axs[0].plot(plt_data.keys(), [plt_data[size]["overall_peak"] for size in plt_data.keys()], label=f'Peak memory-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[1].plot(plt_data.keys(), [plt_data[size]["prefill_time"] for size in plt_data.keys()], label=f'Prefill time-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[2].plot(plt_data.keys(), [plt_data[size]["token_rate"] for size in plt_data.keys()], label=f'Tokens/s-{i}',  marker='o', color=color[0], linestyle=":")
+
+            # reset for global attention
+            color = ["blue", "green"]
+            log_str += "\nGlobal:"
+            reset_tmp_config()
+            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+
+
+        axs[0].set_xlabel("Batch size")
+        axs[0].set_title("Peak memory")
+        axs[0].set_ylabel("Memory (GB)")
+        axs[1].set_title("Prefill time")
+        axs[1].set_ylabel("Time (s)")
+        axs[2].set_title("Output tokens/s")
+        axs[2].set_ylabel("Tokens/s")
+        # fig.legend(loc="outside right upper", bbox_transform=fig.transFigure, ncol=1)
+
+        plt.savefig("configs/model-config/course_project/ablation-model-configs/batch_scaling.png", 
                     dpi=300, bbox_inches="tight")
 
+        log_str += f"\nResults:\n{results}"
+        with open(f"{OUTPUT_PATH}/batch_scale_output.txt", "a") as handle:
+            handle.write(log_str)
 
-    # if args.interval_scaling:
-    #     layer_intervals = [1, 2, 6, 12]
+        print(f"Batch scaling results under {mem_limit} GB peak:", results)
 
-    # if args.context_length:
-    #     context_lengths = [1024, 2048, 4096, 8192, 16384]
-
-    # config_hardware_path = args.hardware_config
-    # config_model_path = args.model_config
-    # output_dir = DEFAULT_OUTPUT_DIR
-
-    # # Read mode from the model configuration file
-    # mode = get_mode_from_config(config_model_path)
-    # exp_dir = os.path.join(output_dir, mode)
 
     # main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
     #        ' --model_config', 'configs/model-config/course_project/gemma_3_4b_inf.yaml'])

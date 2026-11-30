@@ -1,0 +1,37 @@
+
+
+==============================================
+Batch size scaling results
+With window (peak limit: 80):
+66
+{'prefill_peak': 289.08, 'decode_peak': 25.21, 'decode_kv': 1176502272, 'prefill_kv': 75296145408, 'decode_fetch': 2622815731712, 'prefill_time': 18.675, 'decode_time': 2.58, 'token_rate': 3274.26, 'overall_peak': 289.08}
+34
+{'prefill_peak': 152.42, 'decode_peak': 16.49, 'decode_kv': 606076928, 'prefill_kv': 38788923392, 'decode_fetch': 1351147498154, 'prefill_time': 9.624, 'decode_time': 1.883, 'token_rate': 2311.5, 'overall_peak': 152.42}
+18
+{'prefill_peak': 84.1, 'decode_peak': 12.13, 'decode_kv': 320864256, 'prefill_kv': 20535312384, 'decode_fetch': 715313381376, 'prefill_time': 5.1, 'decode_time': 1.534, 'token_rate': 1501.88, 'overall_peak': 84.1}
+10
+{'prefill_peak': 49.93, 'decode_peak': 9.95, 'decode_kv': 178257920, 'prefill_kv': 11408506880, 'decode_fetch': 397396322986, 'prefill_time': 2.839, 'decode_time': 1.36, 'token_rate': 941.36, 'overall_peak': 49.93}
+14
+{'prefill_peak': 67.01, 'decode_peak': 11.04, 'decode_kv': 249561088, 'prefill_kv': 15971909632, 'decode_fetch': 556354852181, 'prefill_time': 3.966, 'decode_time': 1.447, 'token_rate': 1238.51, 'overall_peak': 67.01}
+16
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 4.533, 'decode_time': 1.49, 'token_rate': 1374.05, 'overall_peak': 75.55}
+17
+{'prefill_peak': 79.83, 'decode_peak': 11.86, 'decode_kv': 303038464, 'prefill_kv': 19394461696, 'decode_fetch': 675573749077, 'prefill_time': 4.817, 'decode_time': 1.51, 'token_rate': 1440.66, 'overall_peak': 79.83}
+Global:
+66
+{'prefill_peak': 341.42, 'decode_peak': 78.48, 'decode_kv': 1176502272, 'prefill_kv': 75296145408, 'decode_fetch': 9713202757632, 'prefill_time': 23.928, 'decode_time': 6.05, 'token_rate': 1396.29, 'overall_peak': 341.42}
+34
+{'prefill_peak': 179.39, 'decode_peak': 43.93, 'decode_kv': 606076928, 'prefill_kv': 38788923392, 'decode_fetch': 5003771117568, 'prefill_time': 12.329, 'decode_time': 3.67, 'token_rate': 1185.69, 'overall_peak': 179.39}
+18
+{'prefill_peak': 98.37, 'decode_peak': 26.66, 'decode_kv': 320864256, 'prefill_kv': 20535312384, 'decode_fetch': 2649055297536, 'prefill_time': 6.533, 'decode_time': 2.48, 'token_rate': 928.85, 'overall_peak': 98.37}
+10
+{'prefill_peak': 57.86, 'decode_peak': 18.02, 'decode_kv': 178257920, 'prefill_kv': 11408506880, 'decode_fetch': 1471697387520, 'prefill_time': 3.635, 'decode_time': 1.885, 'token_rate': 678.86, 'overall_peak': 57.86}
+14
+{'prefill_peak': 78.12, 'decode_peak': 22.34, 'decode_kv': 249561088, 'prefill_kv': 15971909632, 'decode_fetch': 2060376342528, 'prefill_time': 5.08, 'decode_time': 2.183, 'token_rate': 820.89, 'overall_peak': 78.12}
+16
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 5.806, 'decode_time': 2.332, 'token_rate': 878.31, 'overall_peak': 88.24}
+15
+{'prefill_peak': 83.18, 'decode_peak': 23.42, 'decode_kv': 267386880, 'prefill_kv': 17112760320, 'decode_fetch': 2207546081280, 'prefill_time': 5.445, 'decode_time': 2.255, 'token_rate': 851.31, 'overall_peak': 83.18}
+Global:
+Results:
+{'window': 17, 'global': 14}

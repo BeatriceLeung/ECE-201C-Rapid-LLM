@@ -15,10 +15,10 @@ model_param:
   model_id: "gemma_3_4b"              # display name only
   model_type: "llama"                 # gpt (GELU MLP), llama (SwiGLU), deepseek_v3 or glm4_moe
   tied_embeddings: true               # input embedding shared with the output head (memory only)
-  global_batch_size: 4                # sequences served together (B)
+  global_batch_size: 16               # sequences served together (B)
   gradient_accumulation_steps: 1      # training only; leave at 1
-  seq_len: 2048                       # prefill + decode tokens
-  decode_len: 256                     # decode tokens (output length)
+  seq_len: 8320                       # prefill + decode tokens
+  decode_len: 128                     # decode tokens (output length)
   hidden_dim: 2560                    # hidden size (H)
   num_layers: 34                      # transformer layers
   vocab_size: 262208                  # vocabulary size
