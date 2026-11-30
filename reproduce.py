@@ -9,14 +9,16 @@ DEFAULT_CONFIG_PATH = "configs/model-config/course_project/ablation-model-config
 TMP_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/tmp-base.yaml"
 OUTPUT_PATH = "configs/model-config/course_project/ablation-model-configs/"
 TMP_PATH = "configs/model-config/course_project/ablation-model-configs/tmp.yaml"
-# MEMORY_OUTPUT_PATH = "output/LLM/memory-summary/memory_capacity_comparison.txt"
-# TIMING_OUTPUT_PATH = "output/LLM/LLM_inference_results.txt"
+
+ABLATION_HW_PATH = "configs/model-config/course_project/ablation-model-configs/base_a100_80GB_1gpu.yaml"
+TMP_HW_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/tmp-base_a100_80GB_1gpu.yaml"
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="...")
     parser.add_argument("-batch_scaling", action="store_true", help="")
-    # parser.add_argument("-interval_scaling", action="store_true", help="")
     parser.add_argument("-context_scaling", action="store_true", help="")
+    parser.add_argument("-dram_scaling", action="store_true", help="")
+    # parser.add_argument("-sram_scaling", action="store_true", help="")
     return parser.parse_args()
 
 def get_run_stats():
@@ -45,17 +47,33 @@ def write_to_config(model_config_path, field, value):
 
     cur_path[paths[-1]] = value
 
-    with open(TMP_CONFIG_PATH, "w") as file:
+    with open(model_config_path, "w") as file:
         yaml.safe_dump(config_data, file, default_flow_style=False, sort_keys=False)
 
+def scale_sram_config(hw_config_path, multiplier):
+    with open(hw_config_path, "r") as f:
+        config_data = yaml.safe_load(f)
+    
+    l2 = config_data["tech_param"]["SRAM-L2"]["size"]
+    l1 = config_data["tech_param"]["SRAM-L1"]["size"]
+    r = config_data["tech_param"]["SRAM-R"]["size"]
+
+    config_data["tech_param"]["SRAM-L2"]["size"] = f"{int(l2.split(' ')[0]) * multiplier} MB"
+    config_data["tech_param"]["SRAM-L1"]["size"] = f"{int(l1.split(' ')[0]) * multiplier} MB"
+    config_data["tech_param"]["SRAM-R"]["size"] = f"{int(r.split(' ')[0]) * multiplier} MB"
+    with open(hw_config_path, "w") as file:
+            yaml.safe_dump(config_data, file, default_flow_style=False, sort_keys=False)
+
+
 def reset_tmp_config():
-     shutil.copy(DEFAULT_CONFIG_PATH, TMP_CONFIG_PATH)
+    shutil.copy(DEFAULT_CONFIG_PATH, TMP_CONFIG_PATH)
+    shutil.copy(ABLATION_HW_PATH, TMP_HW_CONFIG_PATH)
 
 
 if __name__ == "__main__":
     args = parse_arguments()
     
-
+    # Increase decode length and observe peak memory, decode fetch, and latency
     if args.context_scaling:
         # ~ 12 minutes
         open(f"{OUTPUT_PATH}/context_scale_output.txt", "w").close() # clear the file somehow
@@ -120,7 +138,7 @@ if __name__ == "__main__":
         with open(f"{OUTPUT_PATH}/context_scale_output.txt", "a") as handle:
             handle.write(log_str)
 
-
+    # Binary search for the batch size that keeps peak memory under 80 GB
     if args.batch_scaling:
         # About ~12 min
         mem_limit = 80 #GB
@@ -214,6 +232,118 @@ if __name__ == "__main__":
 
         print(f"Batch scaling results under {mem_limit} GB peak:", results)
 
+    # Shrink DRAM BW and see how much latency window saves
+    if args.dram_scaling:
 
+        open(f"{OUTPUT_PATH}/dram_scale_output.txt", "w").close() # clear the file somehow
+        reset_tmp_config()
+        log_str = "\n\n==============================================\nDRAM bandwidth scaling results\nWith window:"
+
+        scales = ["125 GB", "250 GB", "500 GB", "1000 GB", "1986 GB", "3000 GB"]
+        plt_data = {}
+        print(log_str)
+        color = ["red", "orange"]
+        fig, axs = plt.subplots(2, layout="constrained")
+        # fig.suptitle("Inference memory vs decode length(context)")
+
+        for i in ["window", "global"]:
+            for scale in scales:
+                print(f"testing {scale}x")
+                open(TMP_PATH, "w").close()
+                write_to_config(TMP_HW_CONFIG_PATH, "tech_param.DRAM.bandwidth", scale)
+                # time.sleep(1)
+                main(['--hardware_config', TMP_HW_CONFIG_PATH,
+                        '--model_config', TMP_CONFIG_PATH]) # just to toggle local or global
+                stats = get_run_stats()
+                log_str += f"\n{scale}\n{stats}"
+                print(stats)
+                plt_data[scale] = stats
+                print("<<< Plt_data: ", plt_data, " scales: ", scales[:len(plt_data)])
+
+            axs[0].plot([int(scale.split(" ")[0]) for scale in scales], [plt_data[x]["prefill_time"] for x in scales], label=f'Prefill-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[0].plot([int(scale.split(" ")[0]) for scale in scales],  [plt_data[x]["decode_time"] for x in scales], label=f'Decode-{i}',  marker='o', color=color[1], linestyle=":")
+
+            axs[1].plot([int(scale.split(" ")[0]) for scale in scales], [plt_data[x]["token_rate"] for x in scales], label=f'Tokens/s-{i}',  marker='o', color=color[0], linestyle=":")
+
+            # reset for global attention
+            color = ["blue", "green"]
+            log_str += "\nGlobal:"
+            reset_tmp_config()
+            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+
+
+        axs[1].set_xlabel("DRAM Bandwidth (GB)")
+        axs[0].set_title("Latency")
+        axs[0].set_ylabel("Time (s)")
+        axs[1].set_title("Output tokens/s")
+        axs[1].set_ylabel("Tokens/s")
+
+        # axs[0].set_xscale('log')
+        # axs[1].set_xscale('log')
+        # fig.legend(loc="outside right upper", bbox_transform=fig.transFigure, ncol=1)
+
+        plt.savefig("configs/model-config/course_project/ablation-model-configs/plot_dram_scaling.png", 
+                    dpi=300, bbox_inches="tight")
+       
+        with open(f"{OUTPUT_PATH}/dram_scale_output.txt", "a") as handle:
+            handle.write(log_str)
+    
+    # main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
+    #        ' --model_config', 'configs/model-config/course_project/gemma_3_4b_inf.yaml'])
+
+    # Increase SRAM sizes
+    # Strange plots. Ignore.
+    if False: #args.sram_scaling:
+
+        open(f"{OUTPUT_PATH}/sram_scale_output.txt", "w").close() # clear the file somehow
+        reset_tmp_config()
+        log_str = "\n\n==============================================SRAM size scaling results\nWith window:"
+
+        scales = [1, 64, 100, 128, 256, 1024] #4, 8]
+        plt_data = {}
+        print(log_str)
+        color = ["red", "orange"]
+        fig, axs = plt.subplots(2, layout="constrained")
+        # fig.suptitle("Inference memory vs decode length(context)")
+
+        for i in ["window", "global"]:
+            for scale in scales:
+                print(f"testing {scale}x")
+                open(TMP_PATH, "w").close()
+                scale_sram_config(TMP_HW_CONFIG_PATH, scale)
+                # time.sleep(1)
+                main(['--hardware_config', TMP_HW_CONFIG_PATH,
+                        '--model_config', TMP_CONFIG_PATH]) # just to toggle local or global
+                stats = get_run_stats()
+                log_str += f"\n{scale}\n{stats}"
+                print(stats)
+                plt_data[scale] = stats
+                print("<<< Plt_data: ", plt_data, " scales: ", scales[:len(plt_data)])
+
+            axs[0].plot(scales, [plt_data[x]["prefill_time"] for x in scales], label=f'Prefill-{i}',  marker='o', color=color[0], linestyle=":")
+            axs[0].plot(scales,  [plt_data[x]["decode_time"] for x in scales], label=f'Decode-{i}',  marker='o', color=color[1], linestyle=":")
+
+            axs[1].plot(scales, [plt_data[x]["token_rate"] for x in scales], label=f'Tokens/s-{i}',  marker='o', color=color[0], linestyle=":")
+
+            # reset for global attention
+            color = ["blue", "green"]
+            log_str += "\nGlobal:"
+            reset_tmp_config()
+            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+
+
+        axs[1].set_xlabel("SRAM size scale factor")
+        axs[0].set_title("Latency")
+        axs[0].set_ylabel("Time (s)")
+        axs[1].set_title("Output tokens/s")
+        axs[1].set_ylabel("Tokens/s")
+        # fig.legend(loc="outside right upper", bbox_transform=fig.transFigure, ncol=1)
+
+        plt.savefig("configs/model-config/course_project/ablation-model-configs/plot_sram_scaling.png", 
+                    dpi=300, bbox_inches="tight")
+       
+        with open(f"{OUTPUT_PATH}/sram_scale_output.txt", "a") as handle:
+            handle.write(log_str)
+    
     # main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
     #        ' --model_config', 'configs/model-config/course_project/gemma_3_4b_inf.yaml'])

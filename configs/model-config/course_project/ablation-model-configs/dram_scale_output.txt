@@ -1,0 +1,31 @@
+
+
+==============================================
+DRAM bandwidth scaling results
+With window:
+125 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 38.969, 'decode_time': 12.787, 'token_rate': 160.16}
+250 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 19.844, 'decode_time': 6.759, 'token_rate': 302.98}
+500 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 10.285, 'decode_time': 3.746, 'token_rate': 546.77}
+1000 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 5.506, 'decode_time': 2.239, 'token_rate': 914.83}
+1986 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 4.533, 'decode_time': 1.49, 'token_rate': 1374.05}
+3000 GB
+{'prefill_peak': 75.55, 'decode_peak': 11.59, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 635834116778, 'prefill_time': 4.35, 'decode_time': 1.234, 'token_rate': 1659.62}
+Global:
+125 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 40.242, 'decode_time': 26.151, 'token_rate': 78.31}
+250 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 21.117, 'decode_time': 13.441, 'token_rate': 152.35}
+500 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 11.559, 'decode_time': 7.087, 'token_rate': 288.98}
+1000 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 6.779, 'decode_time': 3.909, 'token_rate': 523.87}
+1986 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 5.806, 'decode_time': 2.332, 'token_rate': 878.31}
+3000 GB
+{'prefill_peak': 88.24, 'decode_peak': 24.5, 'decode_kv': 285212672, 'prefill_kv': 18253611008, 'decode_fetch': 2354715820032, 'prefill_time': 5.623, 'decode_time': 1.791, 'token_rate': 1143.54}
+Global:
