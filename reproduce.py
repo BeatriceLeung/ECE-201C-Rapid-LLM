@@ -6,9 +6,9 @@ import matplotlib.pyplot as plt
 import shutil
 
 DEFAULT_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/base.yaml"
-TMP_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/tmp-base.yaml"
+tmp_config_path = "configs/model-config/course_project/ablation-model-configs/tmp-base.yaml"
 OUTPUT_PATH = "configs/model-config/course_project/ablation-model-configs/"
-TMP_PATH = "configs/model-config/course_project/ablation-model-configs/tmp.yaml"
+tmp_path = "configs/model-config/course_project/ablation-model-configs/tmp.yaml"
 
 ABLATION_HW_PATH = "configs/model-config/course_project/ablation-model-configs/base_a100_80GB_1gpu.yaml"
 TMP_HW_CONFIG_PATH = "configs/model-config/course_project/ablation-model-configs/tmp-base_a100_80GB_1gpu.yaml"
@@ -29,7 +29,7 @@ def get_run_stats():
     # memory["decode"] = float(lines[-1])
     # memory["max"] = max(memory["prefill"], memory["decode"])
     # return memory
-    with open(TMP_PATH, "r") as f:
+    with open(tmp_path, "r") as f:
         data = yaml.safe_load(f)
     return data
 
@@ -66,7 +66,7 @@ def scale_sram_config(hw_config_path, multiplier):
 
 
 def reset_tmp_config():
-    shutil.copy(DEFAULT_CONFIG_PATH, TMP_CONFIG_PATH)
+    shutil.copy(DEFAULT_CONFIG_PATH, tmp_config_path)
     shutil.copy(ABLATION_HW_PATH, TMP_HW_CONFIG_PATH)
 
 
@@ -75,7 +75,10 @@ if __name__ == "__main__":
     
     # Increase decode length and observe peak memory, decode fetch, and latency
     if args.context_scaling:
-        # ~ 12 minutes
+        # ~ 20 minutes
+        tmp_config_path = "configs/model-config/course_project/ablation-model-configs/tmp-context-base.yaml"
+        tmp_path = "configs/model-config/course_project/ablation-model-configs/tmp-context.yaml"
+
         open(f"{OUTPUT_PATH}/context_scale_output.txt", "w").close() # clear the file somehow
         reset_tmp_config()
         log_str = "\n\n==============================================Context length scaling results\nWith window:"
@@ -91,12 +94,12 @@ if __name__ == "__main__":
         for i in ["window", "global"]:
             for size in sizes:
                 print("testing ", size)
-                write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", size + prefill)
-                write_to_config(TMP_CONFIG_PATH, "model_param.decode_len", size)
-                open(TMP_PATH, "w").close()
+                write_to_config(tmp_config_path, "model_param.seq_len", size + prefill)
+                write_to_config(tmp_config_path, "model_param.decode_len", size)
+                open(tmp_path, "w").close()
                 # time.sleep(1)
                 main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
-                        '--model_config', TMP_CONFIG_PATH])
+                        '--model_config', tmp_config_path])
                 stats = get_run_stats()
                 log_str += f"\n{size}\n{stats}"
                 print(stats)
@@ -120,7 +123,7 @@ if __name__ == "__main__":
             color = ["blue", "green"]
             log_str += "\nGlobal:"
             reset_tmp_config()
-            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+            write_to_config(tmp_config_path, "model_param.attention.window.local_global_interval", 1)
 
 
         axs[0].set_xlabel("Sequence length")
@@ -140,13 +143,16 @@ if __name__ == "__main__":
 
     # Binary search for the batch size that keeps peak memory under 80 GB
     if args.batch_scaling:
-        # About ~12 min
+        # About ~15 min
+        tmp_config_path = "configs/model-config/course_project/ablation-model-configs/tmp-batch-base.yaml"
+        tmp_path = "configs/model-config/course_project/ablation-model-configs/tmp-batch.yaml"
+        reset_tmp_config()
         mem_limit = 80 #GB
         depth_limit = 10
         prefill = 8192
         decode = 256
-        write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", decode + prefill)
-        write_to_config(TMP_CONFIG_PATH, "model_param.decode_len", decode)
+        write_to_config(tmp_config_path, "model_param.seq_len", decode + prefill)
+        write_to_config(tmp_config_path, "model_param.decode_len", decode)
 
         results = {}
         color = ["red", "orange"]
@@ -154,7 +160,6 @@ if __name__ == "__main__":
         fig.suptitle("Scaling batch size (fixed sequence length)")
     
         open(f"{OUTPUT_PATH}/batch_scale_output.txt", "w").close() # clear the file somehow
-        reset_tmp_config()
         log_str = f"\n\n==============================================\nBatch size scaling results\nWith window (peak limit: {mem_limit}):"
         print(log_str)
 
@@ -166,11 +171,11 @@ if __name__ == "__main__":
             test_batch = (upper_bound + lower_bound) // 2
             for _ in range(0, depth_limit):
                 print("testing ", test_batch)
-                write_to_config(TMP_CONFIG_PATH, "model_param.global_batch_size", test_batch)
-                open(TMP_PATH, "w").close()
+                write_to_config(tmp_config_path, "model_param.global_batch_size", test_batch)
+                open(tmp_path, "w").close()
                 # time.sleep(1)
                 main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
-                        '--model_config', TMP_CONFIG_PATH])
+                        '--model_config', tmp_config_path])
                 stats = get_run_stats()
                 stats["overall_peak"] = max(stats["prefill_peak"], stats["decode_peak"] )
                 log_str += f"\n{test_batch}\n{stats}"
@@ -187,10 +192,10 @@ if __name__ == "__main__":
                 if upper_bound <= lower_bound:
                     candidate = min(lower_bound, upper_bound)
                     if candidate not in plt_data:
-                        write_to_config(TMP_CONFIG_PATH, "model_param.global_batch_size", candidate)
-                        open(TMP_PATH, "w").close()
+                        write_to_config(tmp_config_path, "model_param.global_batch_size", candidate)
+                        open(tmp_path, "w").close()
                         main(['--hardware_config', 'configs/hardware-config/course_project/a100_80GB_1gpu.yaml',
-                                                '--model_config', TMP_CONFIG_PATH])
+                                                '--model_config', tmp_config_path])
                         stats = get_run_stats()
                         stats["overall_peak"] = max(stats["prefill_peak"], stats["decode_peak"] )
                         log_str += f"\n{candidate}\n{stats}"
@@ -211,7 +216,7 @@ if __name__ == "__main__":
             color = ["blue", "green"]
             log_str += "\nGlobal:"
             reset_tmp_config()
-            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+            write_to_config(tmp_config_path, "model_param.attention.window.local_global_interval", 1)
 
 
         axs[0].set_xlabel("Batch size")
@@ -234,7 +239,8 @@ if __name__ == "__main__":
 
     # Shrink DRAM BW and see how much latency window saves
     if args.dram_scaling:
-
+        tmp_config_path = "configs/model-config/course_project/ablation-model-configs/tmp-dram-base.yaml"
+        tmp_path = "configs/model-config/course_project/ablation-model-configs/tmp-dram.yaml"
         open(f"{OUTPUT_PATH}/dram_scale_output.txt", "w").close() # clear the file somehow
         reset_tmp_config()
         log_str = "\n\n==============================================\nDRAM bandwidth scaling results\nWith window:"
@@ -249,11 +255,11 @@ if __name__ == "__main__":
         for i in ["window", "global"]:
             for scale in scales:
                 print(f"testing {scale}x")
-                open(TMP_PATH, "w").close()
+                open(tmp_path, "w").close()
                 write_to_config(TMP_HW_CONFIG_PATH, "tech_param.DRAM.bandwidth", scale)
                 # time.sleep(1)
                 main(['--hardware_config', TMP_HW_CONFIG_PATH,
-                        '--model_config', TMP_CONFIG_PATH]) # just to toggle local or global
+                        '--model_config', tmp_config_path]) # just to toggle local or global
                 stats = get_run_stats()
                 log_str += f"\n{scale}\n{stats}"
                 print(stats)
@@ -269,7 +275,7 @@ if __name__ == "__main__":
             color = ["blue", "green"]
             log_str += "\nGlobal:"
             reset_tmp_config()
-            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+            write_to_config(tmp_config_path, "model_param.attention.window.local_global_interval", 1)
 
 
         axs[1].set_xlabel("DRAM Bandwidth (GB)")
@@ -309,11 +315,11 @@ if __name__ == "__main__":
         for i in ["window", "global"]:
             for scale in scales:
                 print(f"testing {scale}x")
-                open(TMP_PATH, "w").close()
+                open(tmp_path, "w").close()
                 scale_sram_config(TMP_HW_CONFIG_PATH, scale)
                 # time.sleep(1)
                 main(['--hardware_config', TMP_HW_CONFIG_PATH,
-                        '--model_config', TMP_CONFIG_PATH]) # just to toggle local or global
+                        '--model_config', tmp_config_path]) # just to toggle local or global
                 stats = get_run_stats()
                 log_str += f"\n{scale}\n{stats}"
                 print(stats)
@@ -329,7 +335,7 @@ if __name__ == "__main__":
             color = ["blue", "green"]
             log_str += "\nGlobal:"
             reset_tmp_config()
-            write_to_config(TMP_CONFIG_PATH, "model_param.attention.window.local_global_interval", 1)
+            write_to_config(tmp_config_path, "model_param.attention.window.local_global_interval", 1)
 
 
         axs[1].set_xlabel("SRAM size scale factor")
