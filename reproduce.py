@@ -145,6 +145,8 @@ if __name__ == "__main__":
         depth_limit = 10
         prefill = 8192
         decode = 256
+        reset_tmp_config()
+        
         write_to_config(TMP_CONFIG_PATH, "model_param.seq_len", decode + prefill)
         write_to_config(TMP_CONFIG_PATH, "model_param.decode_len", decode)
 
@@ -154,7 +156,6 @@ if __name__ == "__main__":
         fig.suptitle("Scaling batch size (fixed sequence length)")
     
         open(f"{OUTPUT_PATH}/batch_scale_output.txt", "w").close() # clear the file somehow
-        reset_tmp_config()
         log_str = f"\n\n==============================================\nBatch size scaling results\nWith window (peak limit: {mem_limit}):"
         print(log_str)
 
